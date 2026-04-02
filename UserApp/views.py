@@ -188,23 +188,25 @@ def view_single_service(request,id):
 
 #SERVICE_BOOKING
 
+
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+# @permission_classes([IsAuthenticated])
 def place_order(request):
 
-    rfull_name = request.data.get("full_name")
+    rfull_name = request.data.get("name")
     rphone = request.data.get("phone")
     rmail = request.data.get("email")
-    raddress = request.data.get("street_address")
+    raddress = request.data.get("street")
     rcity = request.data.get("city")
     rzipcode = request.data.get("zipcode")
     rservice_type = request.data.get("service")
+    rsize = request.data.get("size")   # added size
     rdate = request.data.get("date")
     rtime = request.data.get("time")
-    rdelivery_mode = request.data.get("delivery_mode")
 
     Service_Booking.objects.create(
-        user=request.user,
+        # user=request.user,
+        user=None,
         full_name=rfull_name,
         phone=rphone,
         email=rmail,
@@ -212,9 +214,10 @@ def place_order(request):
         city=rcity,
         zipcode=rzipcode,
         service=rservice_type,
+        size=rsize,          # added here
         date=rdate,
         time=rtime,
-        Delivery_mode=rdelivery_mode
+        Delivery_mode="Normal"
     )
 
     return JsonResponse({"message": "Success"})
@@ -245,21 +248,30 @@ def view_order(request):
 
 #******************MESSAGE***************
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def send_message(request):
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from django.http import HttpResponse
 
-    rmail=request.POST.get("mail")
-    rsubject=request.POST.get("subject")
-    rmessage=request.POST.get("message")
+@api_view(['POST'])
+# @permission_classes([IsAuthenticated])
+def contact(request):
+
+    rname=request.data.get("name")
+    rmail = request.data.get("email")
+    rsubject = request.data.get("subject")
+    rmessage = request.data.get("message")
+
     if not rmail:
         return HttpResponse("This is mandatory")
+
     Message.objects.create(
-        user=request.user,
+        # user=request.user,
+        name=rname,
         email=rmail,
         subject=rsubject,
         message=rmessage
     )
+
     return HttpResponse("Success")
 
 #RESET_PASSWORD

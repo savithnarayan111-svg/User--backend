@@ -19,12 +19,12 @@ urlpatterns = [
 
     #***********************SCHEDULE**************************
 
-    path("place_order",views.place_order,name="place_order"),
+    path("place_order/",views.place_order,name="place_order"),
     path("view_order",views.view_order,name="view_order"),
 
 #***********************MESSAGE**************************
 
-    path("send_message",views.send_message,name="send_message"),
+    path("contact/", views.contact, name="send_message"),
 
 #*************************RESET PASSWORD****************************
     # path("reset_password",views.reset_password,name="reset_password"),
