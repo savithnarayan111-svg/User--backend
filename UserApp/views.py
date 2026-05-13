@@ -1,10 +1,12 @@
+import json
 from urllib import request
 
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.authtoken.models import Token
 from django.http import HttpResponse, JsonResponse
-from django.contrib.auth.models import User
+import stripe
+from .models import Order, User
 from UserApp.models import  Profile,Service_Booking,Message
 from rest_framework.decorators import permission_classes,api_view
 from rest_framework.permissions import IsAuthenticated
@@ -12,101 +14,143 @@ from django.contrib.auth import authenticate,login
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.core.exceptions import ObjectDoesNotExist
 from AdminApp.models import Services
+from rest_framework.permissions import AllowAny
+from rest_framework.decorators import permission_classes
 
 # Create your views here.
 
-@csrf_exempt
+from django.views.decorators.csrf import csrf_exempt
+from django.http import JsonResponse, HttpResponse
+from django.contrib.auth.models import User
+from .models import Profile
+
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework.decorators import api_view, permission_classes
+# from rest_framework.permissions import AllowAny
+
+@api_view(['POST'])
+# @permission_classes([AllowAny])
 def user_signup(request):
-    if request.method=='POST':
-        rname=request.POST.get("name")
-        rmail=request.POST.get("mail")
-        rphone=request.POST.get("phone")
-        rpass=request.POST.get("pass")
-        if not rmail or not rphone:
-            return HttpResponse("This field is mandatory")
-        
 
-        if User.objects.filter(email=rmail).exists():
-           return HttpResponse("Email already exists")
-        
+    data = request.data
 
-        user=User.objects.create_user(
-            username=rname,
-            email=rmail, 
-            password=rpass
+    name = data.get("name")
+    email = data.get("email")
+    phone = data.get("phone")
+    password = data.get("password")
+
+    if not email or not phone or not password:
+        return Response(
+            {"message": "Required fields are missing"},
+            status=400
         )
-        Profile.objects.create(
-            user=user,
-            Phone=rphone
+
+    if User.objects.filter(email=email).exists():
+        return Response(
+            {"message": "Email already exists"},
+            status=400
         )
-        return JsonResponse({'message': 'successfully created'})
 
-    return JsonResponse({'message': 'invalid request'})
+    user = User.objects.create_user(
+        username=email,
+        email=email,
+        password=password,
+        first_name=name
+    )
+    
+
+    Profile.objects.create(
+        user=user,
+        phone=phone
+    )
+
+    return Response({
+        "message": "User created successfully"
+    })
+from django.views.decorators.csrf import csrf_exempt
+from django.http import JsonResponse
+from django.contrib.auth import authenticate, login
+from django.contrib.auth.models import User
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
 
 
-@csrf_exempt
+from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
+from rest_framework_simplejwt.tokens import RefreshToken
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from rest_framework.decorators import api_view
+
+from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.decorators import api_view
+from django.http import JsonResponse
+
+@api_view(['POST'])
 def user_login(request):
-    if request.method == "POST":
 
-        email = request.POST.get("mail")
-        password = request.POST.get("pass")
+    email = request.data.get("email")
+    password = request.data.get("password")
 
-        if not email or not password:
-            return JsonResponse({"message": "Email and password required"})
+    if not email or not password:
+        return JsonResponse(
+            {"message": "Email and password required"},
+            status=400
+        )
 
-        try:
-            user_obj = User.objects.get(email=email)
-        except User.DoesNotExist:
-            return JsonResponse({"message": "Invalid credentials"})
+    # get user by email
+    try:
+        user_obj = User.objects.get(email=email)
+    except User.DoesNotExist:
+        return JsonResponse(
+            {"message": "Invalid credentials"},
+            status=401
+        )
 
-        user = authenticate(username=user_obj.username, password=password)
+    # authenticate using username + password
+    user = authenticate(username=user_obj.username, password=password)
 
-        if user is None:
-            return JsonResponse({"message": "Invalid credentials"})
+    if user is None:
+        return JsonResponse(
+            {"message": "Invalid credentials"},
+            status=401
+        )
 
-        # session login
-        login(request, user)
+    refresh = RefreshToken.for_user(user)
 
-        # JWT tokens
-        refresh = RefreshToken.for_user(user)
-
-        return JsonResponse({
-            "message": "Login successful",
-            "refresh": str(refresh),
-            "access": str(refresh.access_token),
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email
-            }
-        })
-
-    return JsonResponse({"message": "Invalid request"})
-
-
-
+    return JsonResponse({
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "username": user.username
+        }
+    })
 
 #*****************************PROFILE*******************************
 
-#VIEW PROFILE
+from django.core.exceptions import ObjectDoesNotExist
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def view_profile(request):
     user = request.user
-    try:
-        profile = user.profile
-        phone = profile.Phone
-    except ObjectDoesNotExist:
-        phone = None
+    profile = user.profile
 
-    data = {
-        "name": user.username,
-        "mail": user.email,
-        "phone": phone
-    }
-
-    return JsonResponse(data)
+    return Response({
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email,
+        "phone": profile.phone
+    })
 
 #UPDATE PROFILE
 
@@ -114,30 +158,29 @@ def view_profile(request):
 @permission_classes([IsAuthenticated])
 def update_profile(request):
     user = request.user
+    profile = user.profile   # 👈 IMPORTANT (OneToOne relation)
 
-    # Ensure profile exists
-    try:
-        profile = user.profile
-    except ObjectDoesNotExist:
-    
-        profile = Profile.objects.create(user=user)
+    print("DATA:", request.data)
 
-    
-    user.username = request.data.get("name", user.username)
-
-    new_email = request.data.get("email", user.email)
-    if User.objects.filter(email=new_email).exclude(id=user.id).exists():
-        return JsonResponse({"message": "Email already exists"}, status=400)
-    user.email = new_email
+    # ✅ Update User fields
+    user.first_name = request.data.get("first_name", user.first_name)
+    user.last_name = request.data.get("last_name", user.last_name)
+    user.email = request.data.get("email", user.email)
     user.save()
 
-   
-    profile.Phone = request.data.get("phone", profile.Phone)
+    # ✅ Update Profile fields
+    profile.phone = request.data.get("phone", profile.phone)
     profile.save()
 
-    return JsonResponse({"message": "Updated successfully"})
-
-
+    return Response({
+        "message": "Profile updated successfully",
+        "data": {
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "email": user.email,
+            "phone": profile.phone
+        }
+    })
 
 
 
@@ -293,3 +336,98 @@ def contact(request):
 #     user.save()
     # return JsonResponse({"message":"success"})
 
+# .....................PAYMENT.........................
+# views.py
+import stripe
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.decorators import permission_classes
+from django.conf import settings
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from .models import Order
+
+stripe.api_key = settings.STRIPE_SECRET_KEY
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_payment_intent(request):
+    amount = int(request.data.get("amount", 0))
+    amount = amount * 100
+    if amount < 5000:
+        return Response({"error": "Minimum amount is ₹50"}, status=400)
+
+    intent = stripe.PaymentIntent.create(
+        amount=amount,
+        currency="inr",
+    )
+
+    order = Order.objects.create(
+        user=request.user,
+        amount=amount,
+        stripe_payment_intent=intent.id,
+        status="PENDING"
+    )
+
+    return Response({
+        "client_secret": intent.client_secret
+    })
+
+import stripe
+import json
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+
+# @csrf_exempt
+# def stripe_webhook(request):
+#     payload = request.body
+
+#     try:
+#         event = stripe.Event.construct_from(
+#             json.loads(payload), stripe.api_key
+#         )
+#     except Exception:
+#         return HttpResponse(status=400)
+
+#     # ✅ MUST be inside function
+#     if event['type'] == 'payment_intent.succeeded':
+#         intent = event['data']['object']
+
+#         Order.objects.filter(
+#             stripe_payment_intent=intent['id']
+#         ).update(status="SUCCESS")
+
+#     elif event['type'] == 'payment_intent.payment_failed':
+#         intent = event['data']['object']
+
+#         Order.objects.filter(
+#             stripe_payment_intent=intent['id']
+#         ).update(status="FAILED")
+
+#     return HttpResponse(status=200)
+
+
+import stripe
+from django.conf import settings
+from django.http import HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def stripe_webhook(request):
+    payload = request.body
+    sig_header = request.META.get("HTTP_STRIPE_SIGNATURE")
+
+    try:
+        event = stripe.Webhook.construct_event(
+            payload,
+            sig_header,
+            settings.STRIPE_WEBHOOK_SECRET
+        )
+
+        print(event["type"])
+
+    except Exception as e:
+        print(e)
+        return HttpResponse(status=400)
+
+    return HttpResponse(status=200)
