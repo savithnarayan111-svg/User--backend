@@ -350,26 +350,40 @@ stripe.api_key = settings.STRIPE_SECRET_KEY
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_payment_intent(request):
-    amount = int(request.data.get("amount", 0))
-    amount = amount * 100
-    if amount < 5000:
-        return Response({"error": "Minimum amount is ₹50"}, status=400)
 
-    intent = stripe.PaymentIntent.create(
-        amount=amount,
-        currency="inr",
-    )
+    try:
 
-    order = Order.objects.create(
-        user=request.user,
-        amount=amount,
-        stripe_payment_intent=intent.id,
-        status="PENDING"
-    )
+        amount = int(request.data.get("amount", 0))
 
-    return Response({
-        "client_secret": intent.client_secret
-    })
+        amount = amount * 100
+
+        print("Amount:", amount)
+
+        intent = stripe.PaymentIntent.create(
+            amount=amount,
+            currency="inr",
+        )
+
+        print("Intent:", intent)
+
+        order = Order.objects.create(
+            user=request.user,
+            amount=amount,
+            stripe_payment_intent=intent.id,
+            status="PENDING"
+        )
+
+        return Response({
+            "client_secret": intent.client_secret
+        })
+
+    except Exception as e:
+
+        print("STRIPE ERROR:", str(e))
+
+        return Response({
+            "error": str(e)
+        }, status=500)
 
 import stripe
 import json
@@ -411,8 +425,8 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
 @csrf_exempt
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
+# @api_view(['POST'])
+# @permission_classes([IsAuthenticated])
 def stripe_webhook(request):
     payload = request.body
     sig_header = request.META.get("HTTP_STRIPE_SIGNATURE")
