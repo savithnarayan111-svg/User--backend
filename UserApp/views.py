@@ -1,6 +1,5 @@
 import json
 from urllib import request
-
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from rest_framework.authtoken.models import Token
@@ -13,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.contrib.auth import authenticate,login
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.core.exceptions import ObjectDoesNotExist
-from AdminApp.models import Services
+# from AdminApp.models import Services
 from rest_framework.permissions import AllowAny
 from rest_framework.decorators import permission_classes
 
@@ -389,34 +388,6 @@ import stripe
 import json
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
-
-# @csrf_exempt
-# def stripe_webhook(request):
-#     payload = request.body
-
-#     try:
-#         event = stripe.Event.construct_from(
-#             json.loads(payload), stripe.api_key
-#         )
-#     except Exception:
-#         return HttpResponse(status=400)
-
-#     # ✅ MUST be inside function
-#     if event['type'] == 'payment_intent.succeeded':
-#         intent = event['data']['object']
-
-#         Order.objects.filter(
-#             stripe_payment_intent=intent['id']
-#         ).update(status="SUCCESS")
-
-#     elif event['type'] == 'payment_intent.payment_failed':
-#         intent = event['data']['object']
-
-#         Order.objects.filter(
-#             stripe_payment_intent=intent['id']
-#         ).update(status="FAILED")
-
-#     return HttpResponse(status=200)
 
 
 import stripe
