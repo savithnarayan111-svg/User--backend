@@ -12,17 +12,12 @@ from rest_framework.permissions import IsAuthenticated
 from django.contrib.auth import authenticate,login
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.core.exceptions import ObjectDoesNotExist
-# from AdminApp.models import Services
+from AdminApp.models import Services
 from rest_framework.permissions import AllowAny
 from rest_framework.decorators import permission_classes
-
-# Create your views here.
-
 from django.views.decorators.csrf import csrf_exempt
 from django.http import JsonResponse, HttpResponse
 from django.contrib.auth.models import User
-from .models import Profile
-
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
@@ -131,12 +126,35 @@ def user_login(request):
         }
     })
 
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password(request):
+    user = request.user
+    current_password = request.data.get("current_password")
+    new_password = request.data.get("new_password")
+    confirm_password = request.data.get("confirm_password")
+
+    if not current_password or not new_password or not confirm_password:
+        return JsonResponse({"error": "All fields are required"},status=400)
+
+    if not user.check_password(current_password):
+        return JsonResponse({"error": "Current password is incorrect"},status=400)
+
+    if new_password != confirm_password:
+        return JsonResponse({"error": "New password and confirm password do not match"},status=400)
+
+    if len(new_password) < 6:
+        return JsonResponse({"error": "New password must be at least 6 characters long"},status=400)
+
+    user.set_password(new_password)
+    user.save()
+
+    return JsonResponse({"message": "Password changed successfully"},status=200)
+
+
 #*****************************PROFILE*******************************
 
-from django.core.exceptions import ObjectDoesNotExist
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -157,17 +175,12 @@ def view_profile(request):
 @permission_classes([IsAuthenticated])
 def update_profile(request):
     user = request.user
-    profile = user.profile   # 👈 IMPORTANT (OneToOne relation)
-
-    print("DATA:", request.data)
-
-    # ✅ Update User fields
+    profile = user.profile 
     user.first_name = request.data.get("first_name", user.first_name)
     user.last_name = request.data.get("last_name", user.last_name)
     user.email = request.data.get("email", user.email)
     user.save()
 
-    # ✅ Update Profile fields
     profile.phone = request.data.get("phone", profile.phone)
     profile.save()
 
@@ -187,44 +200,56 @@ def update_profile(request):
 
 #*VIEW_SERVICES
 
+from django.http import JsonResponse
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from AdminApp.models import Services
+
+
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def view_services(request):
-    services = Services.objects.all()
-    new_list = []
+    services = Services.objects.filter(is_available=True).order_by("-id")
+    data = []
 
     for i in services:
-        new_list.append({
+        data.append({
             "id": i.id,
-            "s_nme": i.service_type,
-            "disc": i.description,
-            "price": i.price,
-            "estimated_t": i.estimated_time,
-            "is_avail": i.is_available,
-            "cr_at": i.created_at,
-            "up_st": i.updated_at
+            "service_type": i.service_type,
+            "description": i.description,
+            "ideal_for": i.ideal_for,
+            "features":i.features,
+            "price": str(i.price),
+            "photo": i.photo.url if i.photo else None,
+            "estimated_time": i.estimated_time,
+            "is_available": i.is_available,
+            "created_at": i.created_at,
+            "updated_at": i.updated_at
         })
-    return JsonResponse(new_list, safe=False)
 
-#VIEW_SINGLE_SERVICE
+    return JsonResponse(data, safe=False)
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def view_single_service(request,id):
-    service = Services.objects.get(id=id)
 
-    data = {
-        "id": service.id,
-        "s_nme": service.service_type,
-        "disc": service.description,
-        "price": service.price,
-        "estimated_t": service.estimated_time,
-        "is_avail": service.is_available,
-        "cr_at": service.created_at,
-        "up_st": service.updated_at
-    }
+# @api_view(['GET'])
+# @permission_classes([AllowAny])
+# def view_single_service(request, id):
+#     try:
+#         service = Services.objects.get(id=id, is_available=True)
+#     except Services.DoesNotExist:
+#         return JsonResponse({"error": "Service not found"}, status=404)
 
-    return JsonResponse(data)
+#     data = {
+#         "id": service.id,
+#         "service_type": service.service_type,
+#         "description": service.description,
+#         "price": str(service.price),
+#         "estimated_time": service.estimated_time,
+#         "is_available": service.is_available,
+#         "created_at": service.created_at,
+#         "updated_at": service.updated_at
+#     }
+
+#     return JsonResponse(data)
 
 #*************************SCHEDEULE*****************************
 
@@ -238,11 +263,11 @@ def place_order(request):
     rfull_name = request.data.get("name")
     rphone = request.data.get("phone")
     rmail = request.data.get("email")
-    raddress = request.data.get("street")
+    raddress = request.data.get("address")  
     rcity = request.data.get("city")
     rzipcode = request.data.get("zipcode")
     rservice_type = request.data.get("service")
-    rsize = request.data.get("size")   # added size
+    rsize = request.data.get("size")
     rdate = request.data.get("date")
     rtime = request.data.get("time")
 
@@ -268,7 +293,6 @@ def place_order(request):
 #VIEW_ORDER
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
 def view_order(request):
         schedule=Service_Booking.objects.filter(user=request.user)
         data=[]
@@ -316,26 +340,10 @@ def contact(request):
 
     return HttpResponse("Success")
 
-#RESET_PASSWORD
-
-# @api_view(['POST'])
-# @permission_classes([IsAuthenticated])
-# def reset_password(request):
-
-#     password=request.data.get("current password")
-#     new_password=request.data.get("new_password")
-#     confirm_password=request.data.get("confirm_password")
-#     user = request.user
-#     if not User.check_password(password):
-#      return HttpResponse("Incorrect password")
-#     if new_password != confirm_password:
-#        return HttpResponse("Passwords do not match")
-# # set new password
-#     user.set_password(new_password)
-#     user.save()
-    # return JsonResponse({"message":"success"})
 
 # .....................PAYMENT.........................
+
+
 # views.py
 import stripe
 from rest_framework.permissions import IsAuthenticated
@@ -416,3 +424,5 @@ def stripe_webhook(request):
         return HttpResponse(status=400)
 
     return HttpResponse(status=200)
+
+
